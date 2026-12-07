@@ -1,0 +1,411 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>asciieye</title>
+<style>
+:root{--bg:#05030a;--acc:#9d4dff;--hd:#3e2470;--fld:#22132f;--panel:#120d19;--txt:#efe6ff;--line:#2c1c46;color-scheme:dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+:root:not([data-theme="light"]){--bg:#05030a}
+:root[data-theme="dark"]{--bg:#05030a}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#05030a}}
+html,body{height:100%;margin:0;background:var(--bg);overflow:hidden;font:bold 12px/1.3 ui-monospace,Menlo,Consolas,"DejaVu Sans Mono",monospace;color:var(--txt)}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;background:var(--bg)}
+#ui{position:fixed;top:calc(8px + env(safe-area-inset-top,0px));right:8px;width:min(330px,calc(100vw - 16px));z-index:2;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:4px;box-sizing:border-box;box-shadow:0 4px 24px #0009}
+.hd{display:flex;align-items:center;gap:6px;background:var(--hd);border-radius:4px;padding:3px 8px;cursor:pointer;user-select:none;text-transform:uppercase;letter-spacing:.02em;margin:3px 0}
+.hd.top{text-transform:none;margin:0}
+.hd::before{content:"▼";font-size:9px}
+.hd.shut::before{content:"▶"}
+#body{max-height:calc(100vh - 70px);overflow:auto;padding:0 4px 0 2px;scrollbar-width:thin;scrollbar-color:#666 transparent}
+.sec.shut>.in{display:none}
+.row{display:grid;grid-template-columns:1fr 104px;gap:8px;align-items:center;margin:3px 0}
+.row>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sl{position:relative;height:22px;background:var(--fld);border-radius:4px}
+.sl input{position:absolute;inset:0;width:100%;height:100%;margin:0;background:transparent;-webkit-appearance:none;appearance:none;cursor:ew-resize}
+.sl input::-webkit-slider-runnable-track{background:transparent;height:22px}
+.sl input::-moz-range-track{background:transparent;height:22px}
+.sl input::-webkit-slider-thumb{-webkit-appearance:none;width:9px;height:18px;margin-top:2px;border-radius:3px;background:var(--acc)}
+.sl input::-moz-range-thumb{width:9px;height:18px;border:0;border-radius:3px;background:var(--acc)}
+.sl .val{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none}
+.crow{display:grid;grid-template-columns:repeat(3,1fr) 22px 96px;gap:4px;align-items:center;margin:3px 0}
+.crow label{display:flex;align-items:center;background:var(--fld);border-radius:4px;height:22px;padding-left:5px;gap:2px}
+.crow label input{width:100%;min-width:0;background:transparent;border:0;color:inherit;font:inherit;padding:0;outline:0;-moz-appearance:textfield}
+.crow input[type=color]{width:22px;height:22px;padding:0;border:0;border-radius:5px;background:none}
+.chk{display:flex;align-items:center;gap:8px;margin:5px 2px;cursor:pointer}
+.chk input,.rad input{accent-color:var(--acc);margin:0}
+.rad{display:flex;gap:14px;margin:6px 2px}
+.rad label{display:flex;align-items:center;gap:5px;cursor:pointer}
+.txt{width:100%;height:22px;box-sizing:border-box;background:var(--fld);border:0;border-radius:4px;color:inherit;font:inherit;padding:0 6px;outline:0}
+select.txt{cursor:pointer}
+.btns{display:flex;gap:6px;margin:4px 0}
+button{background:var(--hd);color:inherit;border:0;border-radius:4px;padding:2px 8px;font:inherit;cursor:pointer;height:20px}
+.pat{display:flex;gap:6px;align-items:center;margin:4px 0}
+.note{margin:3px 2px;opacity:.9}
+hr{border:0;border-top:1px solid var(--line);margin:6px 0}
+#fps{position:fixed;left:8px;bottom:calc(6px + env(safe-area-inset-bottom,0px));opacity:.35;font-size:11px}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="fps"></div>
+<div id="ui"><div class="hd top" id="top">asciieye</div><div id="body"></div></div>
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+const cv = $('#c'), ctx = cv.getContext('2d', {alpha:false});
+const LAYERS = 9;
+const PATTERNS = ['rays','rings','squiggles','craters','spiral','cells','cracks','waves','stipple','vortex'];
+const THEMES = {
+  violet:{env:[158,77,255],iris:[184,89,255],patCol:[209,140,255],sclera:[255,255,255],veins:[255,31,26],sealCol:[237,219,255],bg:[5,3,10]},
+  blood:{env:[210,40,50],iris:[200,20,30],patCol:[255,110,100],sclera:[250,225,220],veins:[255,60,40],sealCol:[255,225,215],bg:[10,2,4]},
+  emerald:{env:[40,200,140],iris:[24,196,138],patCol:[140,255,200],sclera:[225,250,235],veins:[255,60,70],sealCol:[235,255,245],bg:[2,10,6]},
+  ice:{env:[90,170,255],iris:[76,195,255],patCol:[170,230,255],sclera:[240,248,255],veins:[255,80,90],sealCol:[255,255,255],bg:[2,6,12]},
+  ash:{env:[170,170,175],iris:[168,168,173],patCol:[220,220,225],sclera:[240,240,240],veins:[255,60,60],sealCol:[255,255,255],bg:[6,6,6]},
+  rose:{env:[255,95,168],iris:[255,95,168],patCol:[255,170,215],sclera:[255,235,244],veins:[255,70,90],sealCol:[255,240,247],bg:[12,3,8]}
+};
+const S = {theme:'violet', ...structuredClone(THEMES.violet),
+  close:0, baseOpen:.85, autoBlink:true, spring:167, damp:8.7, sacc:1, pupil:1, threat:0,
+  envMix:1, irisDepth:.85, veinAmt:1,
+  pattern:4, patScale:.3, patRot:0, patInt:2, texInk:.377, rim:1.5,
+  sealMode:'text', glyph:'眼', sealSize:.13, sealRot:0, sealOp:.95, sealGlow:.55, imgColor:false,
+  gamma:1, grain:.25, vig:.55, glitch:1, invert:false,
+  size:1, ox:0, oy:0, cells:16000, ramp:' .:-=+*?#%&$8WM@'};
+
+/* ---------- helpers ---------- */
+const clamp = (x,a=0,b=1) => x<a?a:x>b?b:x;
+const sst = (a,b,x) => { x = clamp((x-a)/(b-a)); return x*x*(3-2*x); };
+const hs = (x,y) => { const n = Math.sin(x*127.1+y*311.7)*43758.5453; return n-Math.floor(n); };
+const vn = (x,y) => {
+  const xi = Math.floor(x), yi = Math.floor(y), fx = x-xi, fy = y-yi, a = fx*fx*(3-2*fx), b = fy*fy*(3-2*fy);
+  const h00 = hs(xi,yi), h10 = hs(xi+1,yi), h01 = hs(xi,yi+1), h11 = hs(xi+1,yi+1);
+  return (h00+(h10-h00)*a)*(1-b) + (h01+(h11-h01)*a)*b;
+};
+const mix = (a,b,t) => a.map((v,i) => v+(b[i]-v)*t);
+const hex = c => '#'+c.map(v => Math.round(clamp(v,0,255)).toString(16).padStart(2,'0')).join('');
+const unhex = h => [1,3,5].map(i => parseInt(h.slice(i,i+2),16));
+
+/* ---------- grid + glyph atlas ---------- */
+let W,H,cw,ch,cols,rows,atlas,ramp=[],spaceIdx=[],dpr=1,rowShift=new Int16Array(1);
+const FONT = 'ui-monospace,Menlo,Consolas,"DejaVu Sans Mono",monospace';
+function layerRGB(L,t){
+  const envC = mix(S.iris,S.env,S.envMix);
+  switch(L){
+    case 0: return envC; case 1: return S.sclera; case 2: return mix(S.iris,S.patCol,t);
+    case 3: return S.iris.map(v => v*.5); case 4: return envC; case 5: return mix(envC,[255,255,255],.35);
+    case 6: return S.sealCol; case 7: return [255,46,77]; default: return S.veins;
+  }
+}
+function buildAtlas(){
+  ramp = [...(S.invert ? [...S.ramp].reverse() : [...S.ramp])];
+  if(ramp.length < 2) ramp = [' ','@'];
+  spaceIdx = ramp.map(c => c === ' ');
+  atlas = document.createElement('canvas'); atlas.width = ramp.length*cw; atlas.height = LAYERS*8*ch;
+  const a = atlas.getContext('2d');
+  a.font = Math.round(ch*.98)+'px '+FONT; a.textBaseline = 'middle'; a.textAlign = 'center';
+  for(let L=0; L<LAYERS; L++) for(let s=0; s<8; s++){
+    const t = (s+1)/8, b = layerRGB(L,t), k = .28+.72*Math.min(1,t*1.15);
+    const hl = Math.max(0,t-.78)*(L===0?.4:L===7?.3:1.6);
+    a.fillStyle = `rgb(${b.map(v => Math.round(v*k+(255-v*k)*hl)).join()})`;
+    for(let i=0; i<ramp.length; i++) if(!spaceIdx[i]) a.fillText(ramp[i], i*cw+cw/2, (L*8+s)*ch+ch/2+1);
+  }
+}
+function resize(){
+  dpr = Math.min(devicePixelRatio||1, 2);
+  W = cv.width = Math.round(innerWidth*dpr); H = cv.height = Math.round(innerHeight*dpr);
+  ch = Math.max(6, Math.round(Math.sqrt(W*H/(.6*S.cells)))); cw = Math.max(4, Math.round(ch*.6));
+  cols = Math.ceil(W/cw); rows = Math.ceil(H/ch); rowShift = new Int16Array(rows);
+  buildAtlas();
+}
+
+/* ---------- seal (centered on the pupil axis) ---------- */
+const SC = 160, mk = () => { const c = document.createElement('canvas'); c.width = c.height = SC; return c; };
+const sealCv = mk(), glowCv = mk(), sctx = sealCv.getContext('2d',{willReadFrequently:true}), gctx = glowCv.getContext('2d',{willReadFrequently:true});
+let sealData = null, glowData = null, userImg = null, sealSeed = 7;
+const srnd = () => (sealSeed = (sealSeed*16807) % 2147483647)/2147483647;
+function drawSeal(){
+  sctx.fillStyle = '#000'; sctx.fillRect(0,0,SC,SC);
+  sctx.strokeStyle = sctx.fillStyle = '#fff'; sctx.lineCap = sctx.lineJoin = 'round';
+  if(S.sealMode === 'kanji'){          // procedural kanji-like strokes
+    const n = 7+Math.floor(srnd()*5);
+    for(let i=0; i<n; i++){
+      const k = srnd(), x0 = 48+srnd()*64, y0 = 48+srnd()*64;
+      sctx.lineWidth = 4+srnd()*5; sctx.beginPath(); sctx.moveTo(x0,y0);
+      if(k<.3) sctx.lineTo(x0+(srnd()-.2)*40, y0+(srnd()-.5)*8);
+      else if(k<.6) sctx.lineTo(x0+(srnd()-.5)*8, y0+(srnd()-.2)*44);
+      else if(k<.85) sctx.quadraticCurveTo(x0+(srnd()-.5)*34, y0+srnd()*26, x0+(srnd()-.5)*44, y0+srnd()*40);
+      else { sctx.lineTo(x0+1,y0+1); sctx.lineWidth = 9; }
+      sctx.stroke();
+    }
+  } else if(S.sealMode === 'text'){
+    sctx.font = `${SC*.62}px "Noto Serif JP","Yu Mincho","Hiragino Mincho ProN","Noto Sans CJK JP","Segoe UI Symbol",serif`;
+    sctx.textAlign = 'center'; sctx.textBaseline = 'middle'; sctx.fillText([...S.glyph][0] || '?', SC/2, SC/2+4);
+  } else if(userImg){
+    const r = Math.min(SC*.62/userImg.width, SC*.62/userImg.height), w = userImg.width*r, h = userImg.height*r;
+    sctx.drawImage(userImg,(SC-w)/2,(SC-h)/2,w,h);
+  }
+  const ok = !(S.sealMode === 'image' && !userImg);
+  sealData = ok ? sctx.getImageData(0,0,SC,SC).data : null;
+  gctx.clearRect(0,0,SC,SC); gctx.fillStyle = '#000'; gctx.fillRect(0,0,SC,SC);
+  gctx.filter = 'blur(7px)'; gctx.drawImage(sealCv,0,0); gctx.filter = 'none';
+  glowData = ok ? gctx.getImageData(0,0,SC,SC).data : null;
+  const gs = $('#glyphOk'); if(gs) gs.textContent = 'glyph ok: '+([...S.glyph][0]||'?');
+}
+
+/* ---------- state + input ---------- */
+let mx=0, my=0, t=0, last=0, fr=0, lastMove=-1;
+let yaw=0, pitch=0, vyaw=0, vpitch=0, sacY=0, sacP=0, nextSac=0;
+let pr=.5, clickDil=0, blinkT=-1, nextBlink=2, g=0, fpsAcc=0, fpsN=0;
+addEventListener('pointermove', e => { mx = e.clientX*dpr; my = e.clientY*dpr; lastMove = performance.now(); });
+cv.addEventListener('pointerdown', () => { glitch(); clickDil = .14; });
+const glitch = () => { g = Math.min(1.5, S.glitch||.01); };
+const blink = () => { if(blinkT<0) blinkT = 0; };
+
+function pattern(p, rho, phi, u, v, t){
+  switch(p){
+    case 0: return .15+.85*(.5+.5*Math.sin(phi*28+vn(phi*3,rho*2)*4));
+    case 1: return .1+.9*(.5+.5*Math.sin(rho*38+vn(phi*2,rho*3)*2));
+    case 2: return .15+.85*(.5+.5*Math.sin(phi*10+Math.sin(rho*24)*2.5+rho*8));
+    case 3: { const n = vn(u*6+2,v*6+2); return n<.45 ? .12+n*.5 : n<.52 ? 1 : .55; }
+    case 4: return .12+.88*(.5+.5*Math.sin(phi*5+rho*22));
+    case 5: { const cx=Math.floor(u*5), cy=Math.floor(v*5); let d=9;
+      for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++){ const px=cx+i+hs(cx+i,cy+j), py=cy+j+hs(cy+j+7,cx+i);
+        const dd=Math.hypot(u*5-px,v*5-py); if(dd<d)d=dd; }
+      return .2+.9*Math.min(1,d); }
+    case 6: { const n = Math.abs(vn(u*5+9,v*5)-.5)*2; return .08+.92*sst(0,.2,n); }
+    case 7: return .12+.88*(.5+.5*Math.sin(rho*16+Math.sin(phi*6+t*.6)*2));
+    case 8: return hs(Math.floor(u*42),Math.floor(v*42)) > .5 ? .95 : .08;
+    default:return .12+.88*(.5+.5*Math.sin(phi*4+rho*rho*40-t*1.2));
+  }
+}
+
+/* ---------- render ---------- */
+const LX=-.35, LY=-.5, LZ=.8, HX=-.18, HY=-.26, HZ=.95;
+let colX, colYU, colYL;
+function frame(now){
+  requestAnimationFrame(frame);
+  const dt = Math.min(.05, (now-last)/1000 || .016); last = now; t += dt; fr++;
+  const R = S.size*Math.min(W,H)*.5, cx = W/2+S.ox*W, cy = H/2+S.oy*H;
+  let tx = mx, ty = my;
+  if(now-lastMove > 6000 || lastMove < 0){ tx = cx+Math.sin(t*.5)*W*.32; ty = cy+Math.sin(t*.37+1)*H*.28; }
+  const dx = tx-cx, dy = ty-cy, D = R*.95;
+  if(t > nextSac){ sacY = (Math.random()-.5)*.08*S.sacc; sacP = (Math.random()-.5)*.06*S.sacc; nextSac = t+.15+Math.random()*1.1; }
+  sacY *= Math.exp(-dt*4); sacP *= Math.exp(-dt*4);
+  const tyaw = Math.atan2(dx,D)+sacY, tpitch = Math.atan2(dy,Math.hypot(dx,D))+sacP;
+  vyaw += ((tyaw-yaw)*S.spring - vyaw*S.damp*1.5)*dt; vpitch += ((tpitch-pitch)*S.spring - vpitch*S.damp*1.5)*dt;
+  yaw += vyaw*dt; pitch += vpitch*dt;
+  const dist = Math.hypot(dx,dy)/R, threat = clamp(1.5-dist)*S.threat;
+  clickDil *= Math.exp(-dt*3);
+  pr += (.5 - .24*clamp(threat,0,1.2) + .03*Math.sin(t*1.3) + clickDil - pr)*Math.min(1,dt*8);
+  if(S.autoBlink && t > nextBlink && blinkT < 0){ blinkT = 0; nextBlink = t+2+Math.random()*4.5; }
+  let k = 1;
+  if(blinkT >= 0){ blinkT += dt; const p = blinkT/.28;
+    if(p >= 1) blinkT = -1; else k = p<.35 ? 1-(p/.35)**2 : 1-(1-(p-.35)/.65)**2; }
+  k *= (1-S.close/100)*(1-.1*clamp(threat));
+  g = Math.max(0, g-dt*2.2);
+  if(g > 0 && fr%2 === 0) for(let r=0; r<rows; r++) rowShift[r] = Math.random() < .2*g ? Math.round((Math.random()-.5)*36*g) : 0;
+  else if(g <= 0 && rowShift.some(v => v)) rowShift.fill(0);
+
+  const sy_ = Math.sin(yaw), cy_ = Math.cos(yaw), sp = Math.sin(pitch), cp = Math.cos(pitch);
+  const fX = cp*sy_, fY = sp, fZ = cp*cy_, rX = cy_, rZ = -sy_, uX = -sp*sy_, uY = cp, uZ = -sp*cy_;
+  const thI = .55, sinI = Math.sin(thI), thP = thI*clamp(pr*S.pupil,.08,.92);
+  const gseed = fr>>1, gamma = S.gamma, invN = ramp.length-1, pat = S.pattern;
+  const pitchLid = pitch*.22, openH = .75*S.baseOpen;
+  const prc = Math.cos(S.patRot*Math.PI/180), prs = Math.sin(S.patRot*Math.PI/180), psc = S.patScale/.3;
+  const scs = Math.cos(S.sealRot*Math.PI/180), ssn = Math.sin(S.sealRot*Math.PI/180), sealHalf = S.sealSize*3.3;
+  const contrast = S.patInt/2, ink = Math.min(1.6,S.texInk*2.65);
+
+  const M = 40, need = cols+2*M;
+  if(!colX || colX.length !== need){ colX = new Float32Array(need); colYU = new Float32Array(need); colYL = new Float32Array(need); }
+  for(let i=0; i<need; i++){
+    const x = ((i-M+.5)*cw-cx)/R; colX[i] = x;
+    const s = Math.abs(x)<1 ? 1-x*x : 0, sL = Math.pow(s,.9), sU = Math.pow(s,.8);
+    const lo = .3*sL, up = -openH*sU + pitchLid*sU;
+    colYU[i] = lo*(1-k) + up*k; colYL[i] = lo + (.46*sL-lo)*k;
+  }
+  ctx.fillStyle = `rgb(${S.bg.join()})`; ctx.fillRect(0,0,W,H);
+  const pend = [], colorSeal = S.sealMode === 'image' && S.imgColor && sealData;
+  for(let r=0; r<rows; r++){
+    const rs = rowShift[r], y = ((r+.5)*ch-cy)/R, vy = (r/rows-.5)*2;
+    for(let c=0; c<cols; c++){
+      const ci = Math.max(0, Math.min(need-1, c+rs+M));
+      const x = colX[ci], ax = Math.abs(x), yU = colYU[ci], yL = colYL[ci], r2 = x*x+y*y;
+      let v = 0, L = 0, skip = false;
+      if(ax < 1 && y > yU && y < yL){
+        const z = Math.sqrt(Math.max(0,1-r2));
+        const qx = x*rX+z*rZ, qy = x*uX+y*uY+z*uZ, qz = x*fX+y*fY+z*fZ;
+        const th = Math.acos(clamp(qz,-1,1));
+        const lam = Math.max(0, x*LX+y*LY+z*LZ), limb = .4+.6*Math.sqrt(z);
+        if(th < thI){
+          const rho = th/thI, phi = Math.atan2(qy,qx)+S.patRot*Math.PI/180;
+          const u = (qx*prc-qy*prs)/sinI*psc, w = (qx*prs+qy*prc)/sinI*psc;
+          if(th < thP){ v = .04*hs(c,r+gseed); L = 3; }
+          else {
+            L = 2;
+            let p = .5+(pattern(pat, rho*psc, phi, u, w, t)-.5)*contrast; p = Math.max(0,.4+(p-.4)*ink);
+            v = p*(1-S.irisDepth+S.irisDepth*(.5+.5*lam))*(1-.5*S.rim*sst(.8,1,rho))*(.7+.5*sst(0,.2,(th-thP)/thI));
+          }
+        } else {
+          L = 1; v = (.5+.45*lam)*limb*(.8+.2*vn(x*14,y*14));
+          if(S.veinAmt > 0){
+            const n = Math.abs(vn(qx*8+3,qy*8)-.5)*2, vv = (1-sst(0,.14,n))*(.25+.75*sst(.25,1,ax))*S.veinAmt;
+            if(vv > .4){ L = 8; v = .75; }
+          }
+        }
+        if(sealData && qz > .3){                       // seal sits on the pupil axis
+          const ur = qx/sealHalf, vr = qy/sealHalf, u2 = ur*scs+vr*ssn, v2 = -ur*ssn+vr*scs;
+          if(u2>-1 && u2<1 && v2>-1 && v2<1){
+            const o = (((v2*.5+.5)*SC|0)*SC+((u2*.5+.5)*SC|0))*4;
+            const a = (sealData[o]+sealData[o+1]+sealData[o+2])/765, ga = glowData[o+1]/255*S.sealGlow, sa = a*S.sealOp;
+            if(ga > .02){ v += ga*.7*(1-sa); if(ga > .12) L = 6; }
+            if(sa > .04){ v = v*(1-sa)+(.55+.45*a)*sa;
+              if(sa > .3){ L = 6; if(colorSeal){ pend.push(c,r,sealData[o],sealData[o+1],sealData[o+2],v); skip = true; } } }
+          }
+        }
+        const hh = x*HX+y*HY+z*HZ; if(hh > 0) v += Math.pow(hh,60)*1.2;
+        v *= .35+.65*sst(0,.28,y-yU); v *= .6+.4*sst(0,.12,yL-y); v *= limb;
+      } else {
+        const dU = yU-y, dL = y-yL;
+        if(ax < 1.0 && dU > 0 && dU < .6){
+          L = 4;
+          if(dU < .07) v = .95; else if(dU < .2) v = .4+.25*vn(x*20,y*20); else if(Math.abs(dU-.27) < .02) v = .45;
+          const N = 26, uu = x*N + (x*1.8+(vn(x*6,dU*7)-.5)*2.2)*dU*N*.55, id = Math.floor(uu), fu = uu-id, ln = .2+.4*hs(id,3.1);
+          if(dU < ln && Math.abs(fu-.5) < .3*(1-dU/ln)+.04){ v = .92; L = 5; }
+        } else if(ax < 1.0 && dL > 0 && dL < .25){
+          L = 4; if(dL < .06) v = .9;
+          const N = 18, uu = x*N - (x*1.2+(vn(x*5,dL*9)-.5)*1.6)*dL*N*.5, id = Math.floor(uu), fu = uu-id, ln = .06+.15*hs(id,9.7);
+          if(dL > .04 && dL < ln && Math.abs(fu-.5) < .22*(1-dL/ln)+.03){ v = .8; L = 5; }
+        } else if(ax >= 1 && ax < 1.3 && Math.abs(y) < .035){ L = 4; v = .75*(1.3-ax)/.3+.1; }
+        if(!v){ L = 0; v = .1+.55*vn(x*1.8+3,y*1.8+t*.05)*(.4+.6*vn(x*3.2,y*14))+.25*Math.exp(-(x*x/1.8+y*y/1.2)); }
+      }
+      const vx = (c/cols-.5)*2;
+      v *= 1-S.vig*.5*(vx*vx+vy*vy);
+      v += (hs(c*1.37+gseed, r*2.11)-.5)*S.grain*.6;
+      if(g > 0 && rs !== 0) L = 7; else if(g > 0 && hs(c+gseed,r*.3) > 1-.01*g) L = 7;
+      v = clamp(v); if(gamma !== 1) v = Math.pow(v,gamma);
+      const idx = (v*invN+.5)|0;
+      if(skip || spaceIdx[idx]) continue;
+      ctx.drawImage(atlas, idx*cw, (L*8+Math.min(7,(v*8)|0))*ch, cw, ch, c*cw, r*ch, cw, ch);
+    }
+  }
+  if(pend.length){
+    ctx.font = Math.round(ch*.98)+'px '+FONT; ctx.textBaseline = 'middle'; ctx.textAlign = 'center';
+    for(let i=0; i<pend.length; i+=6){
+      const idx = (clamp(pend[i+5])*invN+.5)|0; if(spaceIdx[idx]) continue;
+      ctx.fillStyle = `rgb(${pend[i+2]},${pend[i+3]},${pend[i+4]})`;
+      ctx.fillText(ramp[idx], pend[i]*cw+cw/2, pend[i+1]*ch+ch/2+1);
+    }
+  }
+  fpsAcc += dt; fpsN++;
+  if(fpsAcc > .5){ $('#fps').textContent = Math.round(fpsN/fpsAcc)+' fps · '+(cols*rows)+' glyphs'; fpsAcc = fpsN = 0; }
+}
+
+/* ---------- control interface (egui-style) ---------- */
+const E = (tag, cls, txt) => { const e = document.createElement(tag); if(cls) e.className = cls; if(txt != null) e.textContent = txt; return e; };
+const refresh = [];
+function tintUI(){                       // interface colors follow the selected theme
+  const dark = [10,6,16], e = S.env, rs = document.documentElement.style;
+  rs.setProperty('--acc', hex(mix(e,[255,255,255],.05)));
+  rs.setProperty('--hd', hex(mix(dark,e,.30)));
+  rs.setProperty('--fld', hex(mix(dark,e,.12)));
+  rs.setProperty('--panel', hex(mix([12,10,14],e,.05)));
+  rs.setProperty('--line', hex(mix(dark,e,.2)));
+  rs.setProperty('--txt', hex(mix(e,[255,255,255],.88)));
+}
+function section(title, open=true){
+  const s = E('div','sec'+(open?'':' shut')), h = E('div','hd'+(open?'':' shut'),title), inn = E('div','in');
+  h.onclick = () => { s.classList.toggle('shut'); h.classList.toggle('shut'); };
+  s.append(h,inn); $('#body').append(s); return inn;
+}
+function slider(p,label,key,min,max,step,dec=3,cb){
+  const row = E('div','row'), w = E('div','sl'), i = E('input'), val = E('span','val');
+  Object.assign(i,{type:'range',min,max,step}); const upd = () => { i.value = S[key]; val.textContent = (+S[key]).toFixed(dec); };
+  i.oninput = () => { S[key] = +i.value; val.textContent = (+i.value).toFixed(dec); cb && cb(); };
+  w.append(i,val); row.append(w,E('span','',label)); p.append(row); refresh.push(upd); upd();
+}
+function color(p,label,key,cb){
+  const row = E('div','crow'), sw = E('input'), ins = [];
+  sw.type = 'color';
+  'RGB'.split('').forEach((ch_,n) => { const l = E('label','',ch_+':'), i = E('input'); Object.assign(i,{type:'number',min:0,max:255,step:1});
+    i.oninput = () => { S[key][n] = clamp(Math.round(+i.value||0),0,255); sw.value = hex(S[key]); apply(); }; l.append(i); row.append(l); ins.push(i); });
+  const apply = () => { buildAtlas(); if(key==='env') tintUI(); cb && cb(); };
+  sw.oninput = () => { S[key] = unhex(sw.value); upd(); apply(); };
+  const upd = () => { ins.forEach((i,n) => i.value = S[key][n]); sw.value = hex(S[key]); };
+  row.append(sw,E('span','',label)); p.append(row); refresh.push(upd); upd();
+}
+function check(p,label,key,cb){
+  const l = E('label','chk'), i = E('input'); i.type = 'checkbox';
+  i.onchange = () => { S[key] = i.checked; cb && cb(); }; l.append(i,E('span','',label)); p.append(l);
+  refresh.push(() => i.checked = S[key]);
+}
+function radios(p,opts,key,cb){
+  const d = E('div','rad'); opts.forEach(([v,t]) => { const l = E('label'), i = E('input'); i.type = 'radio'; i.name = key; i.value = v;
+    i.onchange = () => { S[key] = v; cb && cb(); }; l.append(i,E('span','',t)); d.append(l); refresh.push(() => i.checked = S[key] === v); }); p.append(d);
+}
+function textRow(p,label,get,set,ph){
+  const row = E('div','row'), i = E('input','txt'); i.type = 'text'; i.oninput = () => set(i.value);
+  row.append(i,E('span','',label)); p.append(row); refresh.push(() => { if(document.activeElement !== i) i.value = get(); }); return i;
+}
+const syncAll = () => refresh.forEach(f => f());
+const newSeed = () => { sealSeed = Math.floor(Math.random()*1e6)+1; drawSeal(); };
+
+// EYE
+let p = section('Eye');
+slider(p,'Close eye %','close',0,100,.1,3); slider(p,'Base open','baseOpen',0,1,.001);
+check(p,'Auto blink','autoBlink');
+slider(p,'Spring','spring',20,200,.1); slider(p,'Damping','damp',1,30,.1);
+slider(p,'Saccades','sacc',0,2.5,.01); slider(p,'Pupil','pupil',.2,2.5,.01); slider(p,'Threat','threat',0,2,.01);
+// COLORS
+p = section('Colors');
+{ const r = E('div','row'), s = E('select','txt'); Object.keys(THEMES).forEach(k => s.append(new Option(k,k)));
+  s.onchange = () => { S.theme = s.value; Object.assign(S, structuredClone(THEMES[s.value])); syncAll(); buildAtlas(); tintUI(); drawSeal(); };
+  r.append(s,E('span','','Theme')); p.append(r); refresh.push(() => s.value = S.theme); }
+color(p,'Background','bg'); color(p,'Environment','env'); slider(p,'Env mix','envMix',0,1,.001,3,buildAtlas);
+color(p,'Iris base','iris'); slider(p,'Iris depth','irisDepth',0,1,.001);
+color(p,'Sclera','sclera'); color(p,'Veins','veins'); slider(p,'Vein amount','veinAmt',0,2,.001);
+// IRIS PATTERN
+p = section('Iris pattern');
+{ const d = E('div','pat'), a = E('button','','<'), b = E('button','','>'), n = E('span','');
+  const set = i => { S.pattern = (i+PATTERNS.length)%PATTERNS.length; n.textContent = PATTERNS[S.pattern]; };
+  a.onclick = () => set(S.pattern-1); b.onclick = () => set(S.pattern+1); d.append(a,n,b); p.append(d); refresh.push(() => set(S.pattern)); }
+slider(p,'Scale','patScale',.05,1,.001); slider(p,'Rotation','patRot',-180,180,.1);
+slider(p,'Intensity','patInt',0,3,.001); slider(p,'Texture ink','texInk',0,1,.001); slider(p,'Rim ring','rim',0,3,.001);
+color(p,'Pattern color','patCol');
+// SEAL
+p = section('Seal');
+radios(p,[['kanji','Kanji'],['text','Text'],['image','Image']],'sealMode',() => { imgRow.style.display = S.sealMode==='image' ? '' : 'none'; drawSeal(); });
+textRow(p,'Glyph',() => [...S.glyph][0]||'',v => { S.glyph = [...v][0]||''; hexIn.value = S.glyph ? S.glyph.codePointAt(0).toString(16).toUpperCase() : ''; drawSeal(); });
+const hexIn = textRow(p,'Hex code',() => S.glyph ? S.glyph.codePointAt(0).toString(16).toUpperCase() : '',v => {
+  const n = parseInt(v,16); if(n>0 && n<=0x10ffff){ S.glyph = String.fromCodePoint(n); refresh.forEach(f => f()); drawSeal(); } });
+{ const d = E('div','btns'), pb = E('button','','Paste'), rb = E('button','','Reload seal');
+  pb.onclick = async () => { try{ const tx = await navigator.clipboard.readText(); if(tx){ S.glyph = [...tx.trim()][0]||S.glyph; S.sealMode = 'text'; syncAll(); drawSeal(); } }catch(e){} };
+  rb.onclick = newSeed; d.append(pb,rb); p.append(d); }
+const imgRow = E('div'); imgRow.style.display = 'none'; p.append(imgRow);
+{ const f = E('input','txt'); f.type = 'file'; f.accept = 'image/*'; f.style.padding = '2px 4px';
+  f.onchange = () => { const file = f.files[0]; if(!file) return; const im = new Image(); im.onload = () => { userImg = im; drawSeal(); }; im.src = URL.createObjectURL(file); };
+  imgRow.append(f); check(imgRow,'Keep image colors','imgColor'); }
+p.append(E('div','note','Any Unicode glyph, drawn with a system font.')); { const o = E('div','note','glyph ok: 眼'); o.id = 'glyphOk'; p.append(o); }
+p.append(E('hr'));
+slider(p,'Seal size','sealSize',.02,.4,.001); slider(p,'Rotation deg','sealRot',-180,180,.1);
+slider(p,'Opacity','sealOp',0,1,.001); slider(p,'Glow','sealGlow',0,1,.001); color(p,'Seal color','sealCol');
+// POST
+p = section('Post',false);
+slider(p,'Gamma','gamma',.4,2.2,.01); slider(p,'Xerox grain','grain',0,1,.001); slider(p,'Vignette','vig',0,1,.001); slider(p,'Glitch','glitch',0,1.5,.01);
+check(p,'Invert ramp','invert',buildAtlas);
+{ const d = E('div','btns'), a = E('button','','Glitch (G)'), b = E('button','','Blink (B)'); a.onclick = glitch; b.onclick = blink; d.append(a,b); p.append(d); }
+// GRID
+p = section('Grid',false);
+slider(p,'Glyph count','cells',4000,30000,100,0,resize); slider(p,'Eye size','size',.4,1.5,.001); slider(p,'Offset X','ox',-.4,.4,.001); slider(p,'Offset Y','oy',-.4,.4,.001);
+textRow(p,'ASCII ramp',() => S.ramp,v => { S.ramp = v; buildAtlas(); });
+
+$('#top').onclick = () => { const b = $('#body'), s = b.style.display === 'none'; b.style.display = s ? '' : 'none'; $('#top').classList.toggle('shut',!s); };
+addEventListener('keydown', e => {
+  if(/INPUT|SELECT|TEXTAREA/.test(e.target.tagName) && !/range|checkbox|radio/.test(e.target.type)) return;
+  const k = e.key.toLowerCase();
+  if(k==='g') glitch(); else if(k==='b') blink(); else if(k==='r') newSeed();
+  else if(k==='h') $('#top').click();
+});
+addEventListener('resize', resize);
+syncAll(); tintUI(); drawSeal(); resize(); requestAnimationFrame(frame);
+</script>
+</body>
+</html>
